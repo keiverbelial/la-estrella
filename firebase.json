@@ -1,0 +1,6 @@
+{
+  "hosting": {
+    "public": "static_vacia",
+    "rewrites": [ { "source": "**", "run": { "serviceId": "la-estrella", "region": "us-central1" } } ]
+  }
+}

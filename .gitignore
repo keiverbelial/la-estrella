@@ -1,0 +1,16 @@
+# Secretos: NUNCA al repositorio
+.env
+.secret_key
+*.pem
+# Datos personales (menores de edad): nunca al repositorio
+*.db
+*.sqlite
+fotos/
+respaldos/
+*.dump
+*.sql.gz
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

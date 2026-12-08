@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "La Estrella Futsal · Gestión",
+  "short_name": "La Estrella",
+  "description": "Nómina, solvencia, calendario, avisos y asistencia de la Escuela de Fútbol Sala La Estrella.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d130b",
+  "theme_color": "#0d130b",
+  "lang": "es",
+  "categories": ["sports", "productivity"],
+  "icons": [
+    {"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

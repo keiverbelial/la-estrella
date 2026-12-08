@@ -1,0 +1,24 @@
+# "Blueprint" de Render: crea el servicio web gratis con un clic (New > Blueprint). Los secretos se escriben en el panel.
+services:
+  - type: web
+    name: la-estrella
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:application --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: BASE_URL
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: CLUB_TZ
+        value: America/Caracas
+      - key: DB_POOL_MAX
+        value: "6"
