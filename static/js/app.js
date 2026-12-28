@@ -202,40 +202,42 @@ async function inicioRep() {
 
 /* ============ NÓMINA ============ */
 async function nomina() {
-  const gest = can("presidente", "finanzas"), verS = !can("profesor", "delegado");
+  const gest = can("presidente", "finanzas"), crear = can("presidente", "finanzas", "profesor"), verS = !can("profesor", "delegado");
   $("#page").innerHTML = `<div class="tools"><div class="search">${ic("search")}<input class="inp" id="q" placeholder="Buscar por atleta, representante o cédula" aria-label="Buscar"></div>
     <select class="inp" id="fc" aria-label="Categoría">${catOpts(true)}</select>
     ${verS ? `<select class="inp" id="fs" aria-label="Solvencia"><option value="">Toda solvencia</option><option value="solvente">Solventes</option><option value="pendiente">Pendientes</option></select>` : ""}
-    ${gest ? `<button class="btn ghost" id="ex">${ic("download")} Exportar</button><button class="btn lime" id="nu">${ic("plus")} Nuevo atleta</button>` : ""}</div>
+    ${gest ? `<button class="btn ghost" id="ex">${ic("download")} Exportar</button>` : ""}${crear ? `<button class="btn lime" id="nu">${ic("plus")} Nuevo atleta</button>` : ""}</div>
     <div class="card" style="padding:0"><div id="lista"></div></div>`;
   let datos = [];
   const cargar = async () => {
     const p = new URLSearchParams({q: $("#q").value, categoria: $("#fc").value, solvencia: $("#fs")?.value || ""});
     datos = await api("atletas?" + p);
     const filas = datos.map(a => `<tr class="click" data-f="${a.id}"><td><div class="who"><div class="avatar">${esc(ini(a.nombre, a.apellido))}</div><div><b>${esc(a.nombre)} ${esc(a.apellido)}</b><small>${esc(a.carnet)}${a.fecha_nacimiento ? " · " + edad(a.fecha_nacimiento) + " años" : ""}</small></div></div></td>
-      <td>${esc(a.categoria)}</td>${verS ? `<td>${esc(a.representante)}<small style="display:block;color:var(--mut)">${esc(a.cedula)}</small></td><td>${solvBadge(a.estado_solvencia)}</td>` : ""}<td style="text-align:right"><button class="btn ghost sm">Ver ficha</button></td></tr>`).join("");
+      <td>${esc(a.categoria)}</td>${verS ? `<td>${a.representante ? esc(a.representante) : '<span style="color:var(--mut)">Sin registrar</span>'}<small style="display:block;color:var(--mut)">${esc(a.cedula)}</small></td><td>${solvBadge(a.estado_solvencia)}</td>` : ""}<td style="text-align:right"><button class="btn ghost sm">Ver ficha</button></td></tr>`).join("");
     const tarjetas = datos.map(a => `<div class="mini" data-f="${a.id}"><div class="who"><div class="avatar">${esc(ini(a.nombre, a.apellido))}</div><div style="min-width:0"><b>${esc(a.nombre)} ${esc(a.apellido)}</b><small>${esc(a.categoria)}${verS ? " · " + esc(a.cedula) : ""}</small></div></div>${verS ? solvBadge(a.estado_solvencia) : ""}</div>`).join("");
     $("#lista").innerHTML = datos.length ? `<table class="tbl resp"><thead><tr><th>Atleta</th><th>Categoría</th>${verS ? "<th>Representante</th><th>Solvencia</th>" : ""}<th></th></tr></thead><tbody>${filas}</tbody></table><div class="cards" style="padding:12px">${tarjetas}</div><div class="pager" style="padding:12px 16px">${datos.length} atleta${datos.length === 1 ? "" : "s"}</div>` : vacio("search", "No se encontraron atletas con esos filtros");
     $$("[data-f]", $("#lista")).forEach(el => el.onclick = () => ficha(+el.dataset.f, cargar));
   };
   const rec = debounce(cargar); $("#q").oninput = rec; $("#fc").onchange = cargar; if ($("#fs")) $("#fs").onchange = cargar;
+  if (crear) $("#nu").onclick = () => formAtleta(null, async id => { await cargar(); ficha(id, cargar); });
   if (gest) {
-    $("#nu").onclick = () => formAtleta(null, async id => { await cargar(); ficha(id, cargar); });
     $("#ex").onclick = () => csv("nomina_la_estrella.csv", [["Carnet", "Nombre", "Apellido", "Categoría", "Representante", "Cédula", "Teléfono", "Solvencia", "Observación"], ...datos.map(a => [a.carnet, a.nombre, a.apellido, a.categoria, a.representante, a.cedula, a.telefono, a.estado_solvencia, a.observacion])]);
   }
   await cargar();
 }
 
 function formAtleta(a, alGuardar) {
-  const nuevo = !a;
+  const nuevo = !a, fija = U.rol === "profesor" && U.categoria_id;
+  const repCampos = U.rol === "profesor" ? "" : `<p style="color:var(--mut);font-size:13px;margin:0 0 8px">Datos del representante: son opcionales, puedes registrar al atleta sin ellos y completarlos después.</p>
+    <div class="field"><label>Representante (opcional)</label><input class="inp" name="representante" value="${esc(a?.representante)}"></div>
+    <div class="row2"><div class="field"><label>Cédula del representante (opcional)</label><input class="inp" name="cedula" placeholder="V-12345678" value="${esc(a?.cedula)}" ${nuevo || !a?.cedula ? "" : "disabled"}></div><div class="field"><label>Teléfono</label><input class="inp" name="telefono" value="${esc(a?.telefono)}"></div></div>`;
   const m = modal(nuevo ? "Nuevo atleta" : "Editar datos", `<form id="fa"><div class="row2"><div class="field"><label>Nombre</label><input class="inp" name="nombre" required value="${esc(a?.nombre)}"></div><div class="field"><label>Apellido</label><input class="inp" name="apellido" required value="${esc(a?.apellido)}"></div></div>
-    <div class="row2"><div class="field"><label>Fecha de nacimiento</label><input class="inp" type="date" name="fecha_nacimiento" max="${hoyISO()}" value="${esc(a?.fecha_nacimiento)}"></div><div class="field"><label>Categoría</label><select class="inp" name="categoria_id">${catOpts(false, a?.categoria_id)}</select></div></div>
-    <div class="field"><label>Representante</label><input class="inp" name="representante" required value="${esc(a?.representante)}"></div>
-    <div class="row2"><div class="field"><label>Cédula del representante</label><input class="inp" name="cedula" required placeholder="V-12345678" value="${esc(a?.cedula)}" ${nuevo ? "" : "disabled"}></div><div class="field"><label>Teléfono</label><input class="inp" name="telefono" value="${esc(a?.telefono)}"></div></div>
+    <div class="row2"><div class="field"><label>Fecha de nacimiento</label><input class="inp" type="date" name="fecha_nacimiento" max="${hoyISO()}" value="${esc(a?.fecha_nacimiento)}"></div><div class="field"><label>Categoría</label><select class="inp" name="categoria_id" ${fija ? "disabled" : ""}>${catOpts(false, fija || a?.categoria_id)}</select></div></div>
+    ${repCampos}
     <div class="err" id="err"></div><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn ghost" data-c>Cancelar</button><button class="btn lime">${nuevo ? "Registrar atleta" : "Guardar cambios"}</button></div></form>`);
   $("[data-c]", m.el).onclick = m.close;
   $("#fa", m.el).onsubmit = async e => {
-    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.categoria_id = +d.categoria_id; if (!nuevo) d.cedula = a.cedula;
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.categoria_id = fija ? U.categoria_id : +d.categoria_id; if (!nuevo && a.cedula) d.cedula = a.cedula;
     try { const r = nuevo ? await api("atletas", "POST", d) : await api("atletas/" + a.id, "PUT", d); m.close(); toast(nuevo ? "Atleta registrado" : "Datos actualizados"); alGuardar && alGuardar(nuevo ? r.id : a.id); }
     catch (x) { $("#err", m.el).textContent = x.message; }
   };
@@ -249,9 +251,9 @@ async function ficha(id, alCambiar) {
   const tieneS = a.estado_solvencia !== undefined;
   const m = modal("Ficha del atleta", `<div class="ficha"><div><div class="print-area">${carnetHTML(a)}</div>
       ${tieneS ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;max-width:340px"><button class="btn sm" id="pr">${ic("print")} Imprimir carnet</button><a class="btn ghost sm" href="/api/atletas/${a.id}/qr.svg" download="qr_${esc(a.carnet)}.svg">${ic("download")} QR</a><button class="btn ghost sm" id="cp">${ic("link")} Copiar enlace</button></div>` : ""}
-      ${gest ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;max-width:340px"><button class="btn ghost sm" id="fo">${ic("shirt")} ${a.foto_version ? "Cambiar foto" : "Agregar foto"}</button>${a.foto_version ? `<button class="btn ghost sm" id="fq" style="color:var(--bad)">${ic("trash")} Quitar foto</button>` : ""}<input type="file" id="fi" accept="image/*" hidden></div>` : ""}</div>
+      ${(gest || can("profesor")) ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;max-width:340px"><button class="btn ghost sm" id="fo">${ic("shirt")} ${a.foto_version ? "Cambiar foto" : "Agregar foto"}</button>${a.foto_version && gest ? `<button class="btn ghost sm" id="fq" style="color:var(--bad)">${ic("trash")} Quitar foto</button>` : ""}<input type="file" id="fi" accept="image/*" hidden></div>` : ""}</div>
     <div class="info"><div class="card" style="box-shadow:none"><h2 style="margin-bottom:10px">Datos</h2><dl class="kv"><dt>Categoría</dt><dd>${esc(a.categoria)}</dd><dt>Nacimiento</dt><dd>${a.fecha_nacimiento ? fecha(a.fecha_nacimiento) + " (" + e + " años)" : "—"}</dd><dt>Inscrito desde</dt><dd>${fecha(a.fecha_inscripcion)}</dd>
-      ${a.representante ? `<dt>Representante</dt><dd>${esc(a.representante)}</dd><dt>Cédula</dt><dd>${esc(a.cedula)}</dd><dt>Teléfono</dt><dd>${esc(a.telefono || "—")}</dd>` : ""}</dl></div>
+      ${a.representante ? `<dt>Representante</dt><dd>${esc(a.representante)}</dd><dt>Cédula</dt><dd>${esc(a.cedula)}</dd><dt>Teléfono</dt><dd>${esc(a.telefono || "—")}</dd>` : (gest ? `<dt>Representante</dt><dd style="color:var(--mut)">Sin registrar (agrégalo en «Editar datos»)</dd>` : "")}</dl></div>
       <div class="card" style="box-shadow:none"><h2 style="margin-bottom:10px">Asistencia (últimos 30 días)</h2>${pct === null ? '<p style="margin:0;color:var(--mut)">Aún no hay sesiones registradas.</p>' : `<div class="meter"><i style="width:${pct}%"></i></div><p style="margin:8px 0 0"><b>${pct}%</b> · ${as.presentes} de ${as.registros} sesiones</p>`}</div>
       ${tieneS ? `<div class="card" style="box-shadow:none"><div class="card-h"><h2>Solvencia</h2>${solvBadge(a.estado_solvencia)}</div>
         ${a.observacion ? `<p style="margin:0 0 8px">${esc(a.observacion)}</p>` : ""}<p style="margin:0;color:var(--mut);font-size:13px">Actualizado el ${esc(fechasTxt((a.actualizado_en || "").slice(0, 16)))}${a.actualizado_por ? " por " + esc(a.actualizado_por) : ""}</p>

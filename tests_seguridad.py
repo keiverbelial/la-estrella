@@ -103,6 +103,24 @@ check("Foto demasiado grande: 400", p.post("/api/atletas/7/foto", {"imagen": bas
 check("Con ETag vigente la foto responde 304", p.get("/api/atletas/7/foto", headers={"If-None-Match": r_foto.headers["ETag"]}).status_code == 304)
 check("Un representante no puede subir fotos (403)", rp.post("/api/atletas/7/foto", {"imagen": jpg}).status_code == 403)
 
+print("Representante opcional y registro por profesores")
+sr = p.post("/api/atletas", {"nombre": "Sin", "apellido": "Representante", "categoria_id": 1}); sid = sr.json.get("id") if sr.status_code == 201 else 0
+check("El presidente registra un atleta sin representante (201)", sr.status_code == 201, sr.get_data(as_text=True))
+check("Su ficha y la nómina funcionan sin representante", p.get(f"/api/atletas/{sid}").status_code == 200 and p.get(f"/api/atletas/{sid}").json["representante"] is None and any(x["id"] == sid for x in p.get("/api/atletas").json))
+check("Cédula sin nombre de representante: 400", p.post("/api/atletas", {"nombre": "A", "apellido": "B", "categoria_id": 1, "cedula": "V-12345670"}).status_code == 400)
+check("Nombre de representante sin cédula: 400", p.post("/api/atletas", {"nombre": "A", "apellido": "B", "categoria_id": 1, "representante": "R"}).status_code == 400)
+check("Teléfono sin representante: 400", p.post("/api/atletas", {"nombre": "A", "apellido": "B", "categoria_id": 1, "telefono": "04141234567"}).status_code == 400)
+check("Se puede asignar el representante después, al editar", p.put(f"/api/atletas/{sid}", {"nombre": "Sin", "apellido": "Representante", "categoria_id": 1, "representante": "Rep Nuevo", "cedula": "V-55555555"}).status_code == 200 and p.get(f"/api/atletas/{sid}").json["cedula"] == "V-55555555")
+rpf = pr.post("/api/atletas", {"nombre": "Del", "apellido": "Profesor", "categoria_id": 1, "representante": "X Y", "cedula": "V-77777777"}); pid = rpf.json.get("id") if rpf.status_code == 201 else 0
+fpf = p.get(f"/api/atletas/{pid}").json if pid else {}
+check("El profesor registra un atleta (201) y queda en SU categoría aunque pida otra", rpf.status_code == 201 and fpf.get("categoria_id") == 2, rpf.get_data(as_text=True))
+check("El profesor no crea representantes: sus datos de representante se ignoran", fpf.get("representante") is None and fpf.get("cedula") is None)
+check("El profesor no puede editar atletas (403)", pr.put(f"/api/atletas/{pid}", {"nombre": "Z", "apellido": "Z", "categoria_id": 2}).status_code == 403)
+check("El profesor sube la foto de un atleta de su categoría (200)", pr.post(f"/api/atletas/{pid}/foto", {"imagen": jpg}).status_code == 200)
+check("El profesor no sube fotos de otra categoría (403)", pr.post(f"/api/atletas/{sid}/foto", {"imagen": jpg}).status_code == 403)
+check("El profesor no puede quitar fotos (403)", pr.delete(f"/api/atletas/{pid}/foto").status_code == 403)
+check("Un delegado y un representante no registran atletas (403)", Cli().c.post("/api/atletas", json={}).status_code in (401, 403) and rp.post("/api/atletas", {"nombre": "A", "apellido": "B", "categoria_id": 1}).status_code == 403)
+
 print("Claves y usuarios")
 check("Clave débil rechazada al cambiarla (400)", p.post("/api/clave", {"actual": "estrella2026", "nueva": "12345678"}).status_code == 400 and p.post("/api/clave", {"actual": "estrella2026", "nueva": "estrella2026"}).status_code == 400)
 check("Crear un administrador con clave temporal (201)", p.post("/api/usuarios", {"nombre": "Entrenador de arqueros", "usuario": "arqueros", "clave": "Temporal2026x", "rol": "administrador", "cargo": "Entrenador de arqueros"}).status_code == 201)

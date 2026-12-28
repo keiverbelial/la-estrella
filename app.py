@@ -414,7 +414,7 @@ SQL_ATLETA = """SELECT a.id, a.nombre, a.apellido, a.fecha_nacimiento, a.fecha_i
                        a.estado_solvencia, a.observacion, a.actualizado_en, a.codigo_qr, a.foto_version,
                        r.nombre representante, r.cedula, r.telefono, uu.nombre actualizado_por, a.representante_id
                 FROM atletas a JOIN categorias c ON c.id=a.categoria_id
-                JOIN representantes r ON r.id=a.representante_id
+                LEFT JOIN representantes r ON r.id=a.representante_id
                 LEFT JOIN usuarios uu ON uu.id=a.actualizado_por"""
 
 
@@ -514,10 +514,14 @@ def ver_foto(aid):
 
 
 @app.post("/api/atletas/<int:aid>/foto")
-@need("presidente", "finanzas")
+@need("presidente", "finanzas", "profesor")
 def subir_foto(aid):
-    if not one("SELECT 1 x FROM atletas WHERE id=? AND activo=1", (aid,)):
+    at = one("SELECT categoria_id FROM atletas WHERE id=? AND activo=1", (aid,))
+    if not at:
         return jsonify(error="Atleta no encontrado"), 404
+    u = session["u"]
+    if u["rol"] == "profesor" and at["categoria_id"] != u["categoria_id"]:
+        return jsonify(error="Solo puedes subir fotos de atletas de tu categoría"), 403
     try:
         datos = base64.b64decode(str(body().get("imagen", "")).split(",")[-1], validate=True)
     except Exception:
@@ -541,17 +545,36 @@ def quitar_foto(aid):
 
 
 def datos_atleta(d):
+    """El representante es OPCIONAL: se registra con nombre + cédula, o ninguno de los dos.
+    El profesor no gestiona datos del representante (no puede verlos), así que se ignoran si los envía."""
+    u = session["u"]
+    rep = txt(d, "representante", 80, req=False, label="representante")
+    ced = f_cedula(d.get("cedula")) if str(d.get("cedula") or "").strip() else None
+    tel = f_telefono(d.get("telefono"))
+    if u["rol"] == "profesor":
+        rep = ced = tel = None
+    elif bool(rep) != bool(ced):
+        raise ApiError("Para registrar al representante indica su nombre y su cédula (o deja ambos vacíos)")
+    elif tel and not rep:
+        raise ApiError("El teléfono es del representante: indica también su nombre y su cédula")
     return (txt(d, "nombre", 40), txt(d, "apellido", 40), f_fecha(d["fecha_nacimiento"], "nacimiento") if d.get("fecha_nacimiento") else None,
-            cat_valida(entero(d.get("categoria_id"), "categoría")), txt(d, "representante", 80, label="representante"), f_telefono(d.get("telefono")))
+            cat_permitida(u, d.get("categoria_id")), rep, tel, ced)
+
+
+def representante_id(con, rep, ced, tel):
+    """Devuelve el id del representante (lo crea si no existe); None si no se indicó ninguno."""
+    if not ced:
+        return None
+    r = con.execute("SELECT id FROM representantes WHERE cedula=?", (ced,)).fetchone()
+    return r["id"] if r else con.execute("INSERT INTO representantes(nombre,cedula,telefono) VALUES (?,?,?)", (rep, ced, tel)).lastrowid
 
 
 @app.post("/api/atletas")
-@need("presidente", "finanzas")
+@need("presidente", "finanzas", "profesor")
 def nuevo_atleta():
-    d = body(); nombre, apellido, nac, cat, rep, tel = datos_atleta(d); ced = f_cedula(d.get("cedula"))
+    d = body(); nombre, apellido, nac, cat, rep, tel, ced = datos_atleta(d)
     con = db()
-    r = con.execute("SELECT id FROM representantes WHERE cedula=?", (ced,)).fetchone()
-    rid = r["id"] if r else con.execute("INSERT INTO representantes(nombre,cedula,telefono) VALUES (?,?,?)", (rep, ced, tel)).lastrowid
+    rid = representante_id(con, rep, ced, tel)
     aid = con.execute("INSERT INTO atletas(nombre,apellido,fecha_nacimiento,categoria_id,representante_id,codigo_qr,actualizado_por,actualizado_en) "
                       "VALUES (?,?,?,?,?,?,?,datetime('now','localtime'))", (nombre, apellido, nac, cat, rid, secrets.token_urlsafe(8), session["u"]["id"])).lastrowid
     con.commit(); audit("atleta_creado", f"{aid} {nombre} {apellido}")
@@ -564,10 +587,17 @@ def editar_atleta(aid):
     a = one("SELECT representante_id FROM atletas WHERE id=? AND activo=1", (aid,))
     if not a:
         return jsonify(error="No existe"), 404
-    nombre, apellido, nac, cat, rep, tel = datos_atleta(body())
-    db().execute("UPDATE atletas SET nombre=?, apellido=?, fecha_nacimiento=?, categoria_id=? WHERE id=?", (nombre, apellido, nac, cat, aid))
-    db().execute("UPDATE representantes SET nombre=?, telefono=? WHERE id=?", (rep, tel, a["representante_id"]))
-    db().commit(); audit("atleta_editado", str(aid))
+    nombre, apellido, nac, cat, rep, tel, ced = datos_atleta(body())
+    con = db()
+    con.execute("UPDATE atletas SET nombre=?, apellido=?, fecha_nacimiento=?, categoria_id=? WHERE id=?", (nombre, apellido, nac, cat, aid))
+    if a["representante_id"]:
+        if rep:
+            con.execute("UPDATE representantes SET nombre=?, telefono=? WHERE id=?", (rep, tel, a["representante_id"]))
+    else:   # atleta sin representante: se le puede asignar más adelante
+        rid = representante_id(con, rep, ced, tel)
+        if rid:
+            con.execute("UPDATE atletas SET representante_id=? WHERE id=?", (rid, aid))
+    con.commit(); audit("atleta_editado", str(aid))
     return jsonify(ok=True)
 
 

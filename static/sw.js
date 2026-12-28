@@ -1,6 +1,6 @@
 /* Service worker de La Estrella: guarda solo la "cáscara" de la app (archivos estáticos).
    Nunca guarda respuestas de /api ni de /v (datos personales de menores). Para publicar una versión nueva, cambia CACHE. */
-const CACHE = "estrella-v3";
+const CACHE = "estrella-v4";
 const CASCARA = ["/", "/static/css/app.css", "/static/js/app.js", "/static/img/logo.png", "/static/img/icon-192.png", "/static/img/favicon.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CASCARA)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

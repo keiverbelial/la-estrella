@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS atletas (
   apellido TEXT NOT NULL,
   fecha_nacimiento TEXT,
   categoria_id INTEGER NOT NULL REFERENCES categorias(id),
-  representante_id INTEGER NOT NULL REFERENCES representantes(id),
+  representante_id INTEGER REFERENCES representantes(id),   -- opcional: puede registrarse sin representante
   estado_solvencia TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado_solvencia IN ('solvente','pendiente')),
   observacion TEXT,
   foto_version INTEGER NOT NULL DEFAULT 0,           -- 0 = sin foto; se incrementa al cambiarla
@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS auditoria (
 );
 
 CREATE INDEX IF NOT EXISTS idx_atletas_categoria ON atletas(categoria_id);
+-- Bases ya creadas: el representante pasa a ser opcional (no falla si ya era opcional)
+ALTER TABLE atletas ALTER COLUMN representante_id DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_atletas_representante ON atletas(representante_id);
 CREATE INDEX IF NOT EXISTS idx_eventos_fecha ON eventos(fecha);
 CREATE INDEX IF NOT EXISTS idx_asistencia_fecha ON asistencia(fecha);
